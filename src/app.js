@@ -113,6 +113,7 @@ let pageIndex = 0;
 let loadedPages = 1;
 let matchingCount = 0;
 let drawnRows;
+let wordToReveal;
 const sentinel = byId("scroll-sentinel");
 const notebook = list.closest(".notebook");
 const pageModes = [...document.querySelectorAll('input[name="page-mode"]')];
@@ -338,6 +339,46 @@ function wordRow(entry, book, write) {
   return row;
 }
 
+function takeAddedWordIndex(book, matches) {
+  if (!wordToReveal) return -1;
+  if (wordToReveal.bookId !== book?.id || wordToReveal.library !== library()) {
+    wordToReveal = undefined;
+    return -1;
+  }
+  const index = matches.findIndex(({ Word }) => Word === wordToReveal.word);
+  if (index >= 0) wordToReveal = undefined;
+  return index;
+}
+
+function scrollToAddedRow(row, infinite) {
+  if (!row) return;
+  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  row.scrollIntoView({ block: "center", behavior });
+  if (!infinite) return;
+
+  // In infinite scroll, offscreen rows can grow when their real height replaces the estimate.
+  let previousScroll = window.scrollY;
+  let stableFrames = 0;
+  let corrections = 0;
+  const deadline = performance.now() + 1800;
+  function settle(now) {
+    if (!row.isConnected || now > deadline) return;
+    const currentScroll = window.scrollY;
+    stableFrames = currentScroll === previousScroll ? stableFrames + 1 : 0;
+    previousScroll = currentScroll;
+    if (stableFrames >= 3) {
+      const bounds = row.getBoundingClientRect();
+      const headerBottom = notebook.querySelector(".bookbar").getBoundingClientRect().bottom;
+      if (!bounds.height || (bounds.top >= headerBottom && bounds.bottom <= innerHeight) || corrections >= 3) return;
+      corrections++;
+      stableFrames = 0;
+      row.scrollIntoView({ block: "center", behavior });
+    }
+    requestAnimationFrame(settle);
+  }
+  requestAnimationFrame(settle);
+}
+
 function render() {
   if (!gamesView.hidden) {
     renderOnReturn = true;
@@ -361,6 +402,11 @@ function render() {
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   matchingCount = matches.length;
   const infinite = display.pageMode === "scroll";
+  const addedIndex = takeAddedWordIndex(book, matches);
+  if (addedIndex >= 0) {
+    pageIndex = Math.floor(addedIndex / pageSize);
+    if (infinite) loadedPages = Math.max(loadedPages, pageIndex + 1);
+  }
   pageIndex = Math.min(pageIndex, pages - 1);
   loadedPages = Math.min(loadedPages, pages);
   const start = infinite ? 0 : pageIndex * pageSize;
@@ -420,6 +466,7 @@ function render() {
   byId("merge-local-books").hidden = !cloud?.booksReady || localBooks.length === 0;
   byId("merge-local-books").disabled = !canWriteCustom();
   refreshPractice?.();
+  if (addedIndex >= 0) scrollToAddedRow(rows.children[addedIndex - start], infinite);
 }
 
 function openSettings(tab) {
@@ -467,7 +514,7 @@ bookVisibility.addEventListener("change", (event) => {
   saveBookDisplay();
   render();
 });
-function resetPagination() { pageIndex = 0; loadedPages = 1; }
+function resetPagination() { pageIndex = 0; loadedPages = 1; wordToReveal = undefined; }
 
 function scrollPageIndex() {
   const top = notebook.querySelector(".bookbar").getBoundingClientRect().bottom + 8;
@@ -492,6 +539,7 @@ function turnPage(delta) {
   const current = display.pageMode === "scroll" ? scrollPageIndex() : pageIndex;
   const target = Math.max(0, Math.min(last, current + delta));
   if (target === current) return;
+  wordToReveal = undefined;
   if (display.pageMode === "scroll") {
     if (loadedPages < target + 1) { loadedPages = target + 1; render(); }
     rows.children[target * pageSize]?.scrollIntoView({ block: "start" });
@@ -619,8 +667,8 @@ async function finishEdit(change, draft, dialog, button, errorId, success) {
     dialog.close();
     if (change.type === "add") {
       search.value = "";
-      pageIndex = Math.floor((bookWords(activeBook())?.length ?? 0) / pageSize);
-      if (display.pageMode === "scroll") loadedPages = Math.max(loadedPages, pageIndex + 1);
+      // A confirmed cloud write may reach the list through the listener after the dialog closes.
+      wordToReveal = { bookId: draft.bookId, library: draft.library, word: change.word.trim() };
     }
     notify(success);
   } catch (error) {
@@ -629,7 +677,7 @@ async function finishEdit(change, draft, dialog, button, errorId, success) {
     working = false;
     button.disabled = false;
     render();
-    if (!dialog.open) add.focus();
+    if (!dialog.open) add.focus({ preventScroll: true });
   }
 }
 
