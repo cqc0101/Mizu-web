@@ -73,6 +73,10 @@ const display = {
 
 const settings = byId("settings");
 const editor = byId("editor");
+const wordForm = byId("word-form");
+const wordInput = byId("word");
+const meaningInput = byId("meaning");
+const saveWord = byId("save-word");
 const remove = byId("remove");
 const add = byId("add-word");
 const search = byId("search");
@@ -547,12 +551,19 @@ function openEditor(entry = null) {
   if (!canWrite()) return;
   editing = { entry, library: library(), bookId: activeBook().id };
   byId("editor-title").textContent = entry ? "编辑单词" : "添加单词";
-  byId("word").value = entry?.Word ?? "";
-  byId("meaning").value = entry?.Meaning ?? "";
+  wordInput.value = entry?.Word ?? "";
+  meaningInput.value = entry?.Meaning ?? "";
+  if (entry) {
+    wordInput.removeAttribute("enterkeyhint");
+    meaningInput.removeAttribute("enterkeyhint");
+  } else {
+    wordInput.setAttribute("enterkeyhint", "next");
+    meaningInput.setAttribute("enterkeyhint", "done");
+  }
   feedback("editor-error");
   editor.showModal();
-  byId("word").focus();
-  if (entry) byId("word").select();
+  wordInput.focus();
+  if (entry) wordInput.select();
 }
 
 function openRemove(entry) {
@@ -654,12 +665,25 @@ byId("create-book-form").addEventListener("submit", async (event) => {
     render();
   }
 });
-byId("word-form").addEventListener("submit", (event) => {
+wordForm.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || !editing || editing.entry || event.shiftKey || event.ctrlKey ||
+      event.altKey || event.metaKey || (event.target !== wordInput && event.target !== meaningInput)) return;
+  // WebKit may report an IME confirmation with isComposing already false.
+  if (event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (event.repeat || working) return;
+  if (event.target === wordInput) {
+    if (wordInput.reportValidity()) meaningInput.focus();
+  } else {
+    wordForm.requestSubmit(saveWord);
+  }
+});
+wordForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const change = {
-    type: editing.entry ? "edit" : "add", before: editing.entry, word: byId("word").value, meaning: byId("meaning").value
+    type: editing.entry ? "edit" : "add", before: editing.entry, word: wordInput.value, meaning: meaningInput.value
   };
-  void finishEdit(change, editing, editor, byId("save-word"), "editor-error", "词条已保存");
+  void finishEdit(change, editing, editor, saveWord, "editor-error", "词条已保存");
 });
 byId("remove-form").addEventListener("submit", (event) => {
   event.preventDefault();
