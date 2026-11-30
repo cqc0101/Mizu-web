@@ -553,13 +553,6 @@ function openEditor(entry = null) {
   byId("editor-title").textContent = entry ? "编辑单词" : "添加单词";
   wordInput.value = entry?.Word ?? "";
   meaningInput.value = entry?.Meaning ?? "";
-  if (entry) {
-    wordInput.removeAttribute("enterkeyhint");
-    meaningInput.removeAttribute("enterkeyhint");
-  } else {
-    wordInput.setAttribute("enterkeyhint", "next");
-    meaningInput.setAttribute("enterkeyhint", "done");
-  }
   feedback("editor-error");
   editor.showModal();
   wordInput.focus();
@@ -665,25 +658,52 @@ byId("create-book-form").addEventListener("submit", async (event) => {
     render();
   }
 });
-wordForm.addEventListener("keydown", (event) => {
-  if (event.key !== "Enter" || !editing || editing.entry || event.shiftKey || event.ctrlKey ||
-      event.altKey || event.metaKey || (event.target !== wordInput && event.target !== meaningInput)) return;
-  // WebKit may report an IME confirmation with isComposing already false.
-  if (event.isComposing || event.keyCode === 229) return;
-  event.preventDefault();
-  if (event.repeat || working) return;
-  if (event.target === wordInput) {
-    if (wordInput.reportValidity()) meaningInput.focus();
-  } else {
-    wordForm.requestSubmit(saveWord);
-  }
-});
-wordForm.addEventListener("submit", (event) => {
-  event.preventDefault();
+function saveWordDraft() {
+  if (!editor.open || !editing || working || !wordForm.reportValidity()) return;
   const change = {
     type: editing.entry ? "edit" : "add", before: editing.entry, word: wordInput.value, meaning: meaningInput.value
   };
   void finishEdit(change, editing, editor, saveWord, "editor-error", "词条已保存");
+}
+
+function advanceWordEditor(field) {
+  if (working) return;
+  if (field === wordInput && wordInput.reportValidity()) meaningInput.focus();
+  if (field === meaningInput) saveWordDraft();
+}
+
+let allowLineBreak = false;
+wordForm.addEventListener("keydown", (event) => {
+  const field = event.target;
+  if (event.key !== "Enter" || (field !== wordInput && field !== meaningInput)) return;
+  // WebKit can report the IME confirmation key with isComposing already false.
+  if (event.isComposing || event.keyCode === 229) return;
+  if (field === meaningInput && event.shiftKey) {
+    allowLineBreak = true;
+    return;
+  }
+  event.preventDefault();
+  if (!event.repeat && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) advanceWordEditor(field);
+});
+function resetLineBreak() { allowLineBreak = false; }
+meaningInput.addEventListener("keyup", resetLineBreak);
+meaningInput.addEventListener("blur", resetLineBreak);
+wordForm.addEventListener("beforeinput", (event) => {
+  const field = event.target;
+  if (event.isComposing || (field !== wordInput && field !== meaningInput) ||
+      (event.inputType !== "insertLineBreak" && event.inputType !== "insertParagraph")) return;
+  if (field === meaningInput && allowLineBreak) {
+    resetLineBreak();
+    return;
+  }
+  event.preventDefault();
+  advanceWordEditor(field);
+});
+saveWord.addEventListener("click", saveWordDraft);
+wordForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  // Some soft keyboards can submit a form without a keydown event.
+  advanceWordEditor(document.activeElement);
 });
 byId("remove-form").addEventListener("submit", (event) => {
   event.preventDefault();

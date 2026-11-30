@@ -208,14 +208,14 @@
         </button>
       </div>
       <label for="word">英文</label>
-      <input id="word" lang="en" maxlength="80" autocomplete="off" spellcheck="false" required>
+      <input id="word" lang="en" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="next" required>
       <label for="meaning">中文释义</label>
-      <textarea id="meaning" rows="3" maxlength="200"></textarea>
+      <textarea id="meaning" rows="3" maxlength="200" enterkeyhint="done"></textarea>
       <p id="editor-error" class="feedback" role="alert" hidden></p>
       <div class="modal-actions">
         <span class="spacer"></span>
         <button type="button" class="secondary" data-close="editor">取消</button>
-        <button type="submit" class="primary" id="save-word">保存</button>
+        <button type="button" class="primary" id="save-word">保存</button>
       </div>
     </form>
   </dialog>
