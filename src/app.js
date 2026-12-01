@@ -386,7 +386,7 @@ function render() {
   }
   renderOnReturn = false;
   const terms = search.value.trim().toLowerCase();
-  byId("search-button").dataset.filtered = String(!!terms);
+  searchTrigger.dataset.filtered = floatingSearchTrigger.dataset.filtered = String(!!terms);
   const book = activeBook();
   loadSelectedExam(book);
   renderBookControls(book);
@@ -483,14 +483,42 @@ byId("display-tab").addEventListener("click", () => openSettings("display"));
 byId("books-tab").addEventListener("click", () => openSettings("books"));
 byId("cloud-tab").addEventListener("click", () => openSettings("cloud"));
 const searchTrigger = byId("search-button");
+const floatingSearchTrigger = byId("scroll-search-button");
 const searchPanel = byId("search-panel");
+const wordbookTopbar = searchTrigger.closest("header");
+let searchDirection = 0;
+let searchScrollY = window.scrollY;
+
+function updateSearchVisibility() {
+  const open = !searchPanel.hidden;
+  const headerOffscreen = searchTrigger.getBoundingClientRect().bottom <= 0;
+  const floating = headerOffscreen && (searchDirection < 0 || open);
+  searchTrigger.classList.toggle("is-scrolled-away", headerOffscreen || (searchDirection > 0 && !open));
+  floatingSearchTrigger.toggleAttribute("hidden", !floating);
+  searchPanel.toggleAttribute("data-floating", floating);
+}
+
+function updateSearchFromScroll() {
+  if (wordbookTopbar.hidden) return;
+  const max = Math.max(0, document.scrollingElement.scrollHeight - innerHeight);
+  const y = Math.max(0, Math.min(window.scrollY, max));
+  const delta = y - searchScrollY;
+  if (y === 0 || Math.abs(delta) >= 10) {
+    if (delta && searchPanel.hidden) searchDirection = Math.sign(delta);
+    searchScrollY = y;
+  }
+  updateSearchVisibility();
+}
+
 function toggleSearch(open, restoreFocus = false) {
   searchPanel.hidden = !open;
-  searchTrigger.setAttribute("aria-expanded", String(open));
-  if (open) { search.focus(); search.select(); }
-  else if (restoreFocus) searchTrigger.focus();
+  for (const trigger of [searchTrigger, floatingSearchTrigger]) trigger.setAttribute("aria-expanded", String(open));
+  updateSearchVisibility();
+  if (open) { search.focus({ preventScroll: true }); search.select(); }
+  else if (restoreFocus) (floatingSearchTrigger.hidden ? searchTrigger : floatingSearchTrigger).focus({ preventScroll: true });
 }
 searchTrigger.addEventListener("click", () => toggleSearch(searchPanel.hidden));
+floatingSearchTrigger.addEventListener("click", () => toggleSearch(searchPanel.hidden));
 search.addEventListener("input", () => { resetPagination(); render(); });
 searchPanel.addEventListener("keydown", (event) => {
   if (event.key === "Escape") { event.preventDefault(); toggleSearch(false, true); }
@@ -503,7 +531,8 @@ byId("clear-search").addEventListener("click", () => {
   toggleSearch(false, true);
 });
 document.addEventListener("pointerdown", (event) => {
-  if (!searchPanel.hidden && !searchPanel.contains(event.target) && !searchTrigger.contains(event.target)) toggleSearch(false);
+  if (!searchPanel.hidden && !searchPanel.contains(event.target) && !searchTrigger.contains(event.target) &&
+      !floatingSearchTrigger.contains(event.target)) toggleSearch(false);
 });
 bookVisibility.addEventListener("change", (event) => {
   const id = event.target.dataset.bookId;
@@ -549,6 +578,9 @@ function turnPage(delta) {
     render();
     if (notebook.getBoundingClientRect().top < 0) notebook.scrollIntoView({ block: "start" });
   }
+  searchDirection = Math.sign(delta);
+  searchScrollY = window.scrollY;
+  updateSearchVisibility();
 }
 
 byId("prev-page").addEventListener("click", () => turnPage(-1));
@@ -559,9 +591,14 @@ const moreRows = new IntersectionObserver((entries) => {
 moreRows.observe(sentinel);
 let pendingPageUpdate = false;
 window.addEventListener("scroll", () => {
-  if (display.pageMode !== "scroll" || pendingPageUpdate) return;
+  if (pendingPageUpdate || wordbookTopbar.hidden) return;
   pendingPageUpdate = true;
-  requestAnimationFrame(() => { pendingPageUpdate = false; updatePageButtons(); });
+  requestAnimationFrame(() => {
+    pendingPageUpdate = false;
+    if (wordbookTopbar.hidden) return;
+    updateSearchFromScroll();
+    if (display.pageMode === "scroll") updatePageButtons();
+  });
 }, { passive: true });
 let touch;
 list.addEventListener("pointerdown", (event) => {

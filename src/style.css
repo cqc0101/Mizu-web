@@ -84,7 +84,12 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .cloud-pill, .settings-button, .icon-button.practice-button, .icon-button.toolbar-button { background: var(--surface); border-color: var(--line); }
 .toolbar-button { color: var(--text); }
 #settings-button svg { width: 21px; height: 21px; stroke-width: 1.5; }
-#search-button[aria-expanded="true"], #search-button[data-filtered="true"] { color: var(--accent); border-color: var(--accent); }
+:is(#search-button, #scroll-search-button):is([aria-expanded="true"], [data-filtered="true"]) { color: var(--accent); border-color: var(--accent); }
+#search-button.is-scrolled-away { visibility: hidden; }
+#scroll-search-button {
+  position: fixed; z-index: 5; right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom));
+  width: 44px; min-height: 44px; border-radius: 14px; color: var(--text); box-shadow: 0 5px 18px var(--shadow);
+}
 .cloud-pill { color: var(--quiet); font-size: 14px; border-radius: 20px; }
 .cloud-pill[data-online="true"] { color: var(--accent); }
 .cloud-pill svg { width: 17px; height: 17px; }
@@ -118,6 +123,10 @@ h2, p { margin: 0; }
   border-radius: 13px; background: var(--card); box-shadow: 0 8px 24px var(--shadow);
 }
 .search-panel .search { flex: 1; }
+.search-panel[data-floating] {
+  position: fixed; top: calc(50px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right));
+  width: min(360px, calc(100% - 28px - env(safe-area-inset-right)));
+}
 .search {
   display: flex; align-items: center; gap: 8px; width: min(100%, 340px);
   min-width: 0; background: var(--subtle); color: var(--quiet); border: 1px solid transparent;
