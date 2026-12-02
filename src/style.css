@@ -147,10 +147,11 @@ input::placeholder, textarea::placeholder { color: var(--quiet); opacity: 1; }
 .word-list.read-only:is(.hide-english, .hide-meaning) .word-grid { grid-template-columns: minmax(0, 1fr); }
 .bookbar {
   display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 15px;
-  position: relative; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line);
   border-radius: 15px 15px 0 0; color: var(--quiet);
 }
-.notebook[data-page-mode="scroll"] .bookbar { position: sticky; top: 0; }
+.bookbar-add { width: 33px; min-height: 32px; color: var(--accent); border-radius: 9px; }
+.bookbar-add svg { width: 17px; height: 17px; }
 .book-select { position: relative; display: inline-grid; margin-right: auto; min-width: 0; max-width: 53%; }
 #book-select {
   display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 7px;

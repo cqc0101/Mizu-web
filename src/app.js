@@ -79,6 +79,7 @@ const meaningInput = byId("meaning");
 const saveWord = byId("save-word");
 const remove = byId("remove");
 const add = byId("add-word");
+const bookbarAdd = byId("bookbar-add-word");
 const search = byId("search");
 const list = byId("word-list");
 const rows = byId("rows");
@@ -255,6 +256,15 @@ const library = () => cloud ? cloud.project + "/" + cloud.uid : "local";
 const canWriteCustom = () => !connecting && !working && (cloud ? cloud.booksReady : !localBooksError);
 const canWrite = (book = activeBook()) => book?.kind === "custom" ? canWriteCustom()
   : book?.kind === "personal" && !connecting && !working && (cloud ? cloud.ready : !localLoadError);
+const canAddWord = (book, words) => canWrite(book) && words.length < wordLimit;
+const wordKey = (entry) => entry.Word.trim().toLowerCase();
+
+function missingSearchWord(book, words) {
+  const word = search.value.trim();
+  if (word.length > 80 || !/^(?=.*\p{Script=Latin})[\p{Script=Latin}\p{M}\p{Pd}\d .'’]+$/u.test(word) ||
+      !canAddWord(book, words)) return "";
+  return words.some((entry) => wordKey(entry) === word.toLowerCase()) ? "" : word;
+}
 
 function saveBookDisplay() {
   remember(bookDisplayKey, { active: chosenBookId, hidden: [...hiddenBooks] });
@@ -436,9 +446,10 @@ function render() {
     : waiting ? (packRequest?.error ? packRequest.error.message
       : cloud && !exam && (book.kind === "personal" ? cloud.error : cloud.booksError)
         ? "云端词条暂不可用" : exam ? "正在载入词本…" : "正在读取云端词条…")
-      : terms ? "未找到匹配的词条" : "暂无词条";
-  add.disabled = !canWrite(book) || words.length >= wordLimit;
-  add.title = exam ? "在个人或自建词本中添加单词"
+      : terms ? (missingSearchWord(book, words) ? "未找到匹配的词条，按回车添加。" : "未找到匹配的词条") : "暂无词条";
+  add.disabled = bookbarAdd.disabled = !canAddWord(book, words);
+  bookbarAdd.hidden = !book || exam;
+  add.title = bookbarAdd.title = exam ? "在个人或自建词本中添加单词"
     : words.length >= wordLimit ? `已达到 ${wordLimit} 条上限` : "添加单词";
   const syncLabel = cloud?.error ? "连接异常" : cloud?.ready ? "已同步"
     : cloud?.words || cloud?.books ? "本地缓存" : cloud || connecting ? "正在连接" : "仅本机";
@@ -459,7 +470,6 @@ function render() {
   else if (cloudForm.parentNode !== cloudLogin) cloudLogin.append(cloudForm);
   signIn.disabled = connecting;
   byId("sign-out").disabled = !connection || connecting || working;
-  const wordKey = (entry) => entry.Word.trim().toLowerCase();
   const remoteKeys = cloud?.ready && localWords.length ? new Set(personalWords().map(wordKey)) : null;
   byId("merge-local").hidden = !remoteKeys || !localWords.some((entry) => !remoteKeys.has(wordKey(entry)));
   byId("merge-local").disabled = !canWrite(personalBook);
@@ -520,9 +530,23 @@ function toggleSearch(open, restoreFocus = false) {
 searchTrigger.addEventListener("click", () => toggleSearch(searchPanel.hidden));
 floatingSearchTrigger.addEventListener("click", () => toggleSearch(searchPanel.hidden));
 search.addEventListener("input", () => { resetPagination(); render(); });
+function submitSearch() {
+  const book = activeBook();
+  const word = missingSearchWord(book, bookWords(book) ?? noEntries);
+  toggleSearch(false, !word);
+  if (word) openEditor(null, word, bookbarAdd);
+}
 searchPanel.addEventListener("keydown", (event) => {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Escape") { event.preventDefault(); toggleSearch(false, true); }
-  else if (event.key === "Enter" && event.target === search) { event.preventDefault(); toggleSearch(false, true); }
+  else if (event.key === "Enter" && event.target === search) {
+    event.preventDefault();
+    if (!event.repeat) submitSearch();
+  }
+});
+searchPanel.addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitSearch();
 });
 byId("clear-search").addEventListener("click", () => {
   search.value = "";
@@ -632,15 +656,17 @@ byId("retry-book").addEventListener("click", () => {
   render();
 });
 
-function openEditor(entry = null) {
-  if (!canWrite()) return;
-  editing = { entry, library: library(), bookId: activeBook().id };
+function openEditor(entry = null, preset = "", returnFocus = add) {
+  const book = activeBook();
+  if (entry ? !canWrite(book) : !canAddWord(book, bookWords(book) ?? noEntries)) return;
+  editing = { entry, library: library(), bookId: book.id, returnFocus };
   byId("editor-title").textContent = entry ? "编辑单词" : "添加单词";
-  wordInput.value = entry?.Word ?? "";
+  wordInput.value = entry?.Word ?? preset;
   meaningInput.value = entry?.Meaning ?? "";
   feedback("editor-error");
   editor.showModal();
-  wordInput.focus();
+  if (preset) meaningInput.focus();
+  else wordInput.focus();
   if (entry) wordInput.select();
 }
 
@@ -714,11 +740,12 @@ async function finishEdit(change, draft, dialog, button, errorId, success) {
     working = false;
     button.disabled = false;
     render();
-    if (!dialog.open) add.focus({ preventScroll: true });
+    if (!dialog.open) (draft.returnFocus ?? add).focus({ preventScroll: true });
   }
 }
 
 add.addEventListener("click", () => openEditor());
+bookbarAdd.addEventListener("click", () => openEditor(null, "", bookbarAdd));
 byId("create-book-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!canWriteCustom()) return;

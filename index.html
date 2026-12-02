@@ -51,13 +51,13 @@
     <button type="button" class="icon-button toolbar-button" id="scroll-search-button" aria-label="搜索词条" title="搜索词条" aria-expanded="false" aria-controls="search-panel" hidden>
       <svg><use href="#icon-search"/></svg>
     </button>
-    <div id="search-panel" class="search-panel" hidden>
+    <form id="search-panel" class="search-panel" role="search" hidden>
       <label class="search">
         <svg><use href="#icon-search"/></svg>
         <input id="search" type="search" placeholder="搜索单词或释义" aria-label="搜索单词或释义" autocomplete="off">
       </label>
       <button type="button" class="icon-button" id="clear-search" aria-label="清除搜索" title="清除搜索"><svg><use href="#icon-close"/></svg></button>
-    </div>
+    </form>
   </header>
 
   <main class="workspace" id="wordbook-home">
@@ -74,6 +74,9 @@
           <button type="button" class="text-button" id="prev-page">上一页</button>
           <button type="button" class="text-button" id="next-page">下一页</button>
         </nav>
+        <button type="button" class="icon-button toolbar-button bookbar-add" id="bookbar-add-word" aria-label="添加单词到当前词本" title="添加单词" hidden>
+          <svg><use href="#icon-plus"/></svg>
+        </button>
       </div>
       <div id="sync-problem" class="inline-alert" hidden></div>
       <div id="word-list" class="word-list" aria-live="off">
